@@ -82,6 +82,7 @@ label{display:block;font-size:13px;color:var(--mut);margin-top:12px}
 .bub.me{align-self:flex-end;background:#5b4bd6}
 .bub.other{align-self:flex-start;background:#1c1a44}
 .bub small{display:block;font-size:10px;opacity:.7;margin-top:4px}
+.detail{background:#0d0c26;border:1px solid #2d2870;border-radius:10px;padding:10px 12px;margin-top:10px;font-size:13px;line-height:1.6}
 </style>
 </head>
 <body>
@@ -297,7 +298,7 @@ async function loadProducts(){
 
 async function loadOrders(){
   if (!isAdmin) return;
-  const { data, error } = await sb.from('orders').select('*').order('created_at', { ascending: false });
+  const { data, error } = await sb.from('orders').select('*, products(description)').order('created_at', { ascending: false });
   if (error) return toast('Gagal memuat pesanan: ' + error.message);
   orders = data;
 }
@@ -546,18 +547,27 @@ async function logoutAdmin(){
 function orderCard(o){
   const ok = o.status === 'dikonfirmasi';
   const d = new Date(o.created_at).toLocaleString('id-ID');
+  const total = o.total || o.price;
+  const desc = (o.products && o.products.description) || '';
   return `
     <div class="order">
       <div class="row">
         <div>
-          <div class="oname">${esc(o.product_name)}</div>
-          <div class="omut">${esc(o.game || '')} • Total ${rp(o.total || o.price)}</div>
-          <div class="omut">${esc(o.buyer)} • ${d}</div>
+          <div class="oname">${esc(o.buyer)}</div>
+          <div class="omut">${d}</div>
         </div>
         <span class="badge ${ok ? 'b-ok' : 'b-wait'}">${ok ? 'Dikonfirmasi' : 'Menunggu'}</span>
       </div>
+      <div class="detail">
+        <div><b>Produk:</b> ${esc(o.product_name)}</div>
+        <div><b>Game:</b> ${esc(o.game || '-')}</div>
+        <div><b>Harga:</b> ${rp(o.price)}</div>
+        <div><b>Kode unik:</b> ${o.kode_unik != null ? o.kode_unik : '-'}</div>
+        <div><b>Total transfer:</b> ${rp(total)}</div>
+        ${desc ? `<div style="color:var(--mut);margin-top:6px;white-space:pre-wrap">${esc(desc)}</div>` : ''}
+      </div>
       ${o.proof ? `<img class="proof" src="${esc(o.proof)}" alt="Bukti transfer">` : ''}
-      <button class="btn" data-confirm="${o.id}">Konfirmasi Pembayaran</button>
+      ${ok ? '' : `<button class="btn" data-confirm="${o.id}">Konfirmasi Pembayaran</button>`}
     </div>`;
 }
 
@@ -621,11 +631,16 @@ $('profBody').addEventListener('click', async e => {
   if (pay) return openPay({ id: pay.dataset.pay, total: Number(pay.dataset.total), kode: Number(pay.dataset.kode), name: pay.dataset.name, game: pay.dataset.game });
   const c = e.target.closest('[data-confirm]');
   if (c) {
-    if (!confirm('Konfirmasi pembayaran ini? Pesanan akan dihapus dari daftar.')) return;
+    if (!confirm('Konfirmasi pembayaran ini? Pesan otomatis akan dikirim ke pembeli, lalu pesanan dihapus.')) return;
+    const o = orders.find(x => x.id === c.dataset.confirm);
     c.disabled = true;
+    if (o && o.user_id) {
+      const { error: chatErr } = await sb.rpc('send_message', { p_thread: o.user_id, p_sender: 'admin', p_body: 'Halo kak, Dana nya sudah masuk nih, yuk lanjut transaksinya.\n\nProduk: ' + o.product_name + '\nGame: ' + (o.game || '-') + '\nTotal: ' + rp(o.total || o.price), p_name: '' });
+      if (chatErr) { c.disabled = false; return toast('Gagal kirim pesan otomatis: ' + chatErr.message); }
+    }
     const { error } = await sb.from('orders').delete().eq('id', c.dataset.confirm);
     if (error) { c.disabled = false; return toast('Gagal konfirmasi: ' + error.message); }
-    toast('Pembayaran dikonfirmasi dan pesanan dihapus');
+    toast('Pembayaran dikonfirmasi, pesan terkirim, pesanan dihapus');
     renderProfile();
   }
 });
