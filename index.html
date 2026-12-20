@@ -179,6 +179,7 @@ label{display:block;font-size:13px;color:var(--mut);margin-top:12px}
 .cr-input input{background:#1c1c1c;color:#fff}
 .cr-input input::placeholder{color:#888}
 .cr-input .btn{background:#B026FF;color:#fff;box-shadow:0 0 10px rgba(176,38,255,.5)}
+body.reseller .fab{display:grid!important}
 </style>
 </head>
 <body>
@@ -346,6 +347,19 @@ label{display:block;font-size:13px;color:var(--mut);margin-top:12px}
   </div>
 </div>
 
+<div class="modal" id="mReseller">
+  <div class="sheet">
+    <button class="close" data-close>&times;</button>
+    <h3>Kelola reseller</h3>
+    <div class="msg">Reseller hanya bisa menambah produk.</div>
+    <label>Username pengguna</label>
+    <input id="rUser" placeholder="Contoh: budi">
+    <button class="btn" id="btnAddRes">Jadikan reseller</button>
+    <div class="sec-title">Daftar reseller</div>
+    <div id="rList"></div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -429,15 +443,18 @@ function uname(){ return currentUser ? currentUser.email.split('@')[0] : ''; }
 async function checkAdmin(){
   const { data: { session } } = await sb.auth.getSession();
   currentUser = session ? session.user : null;
-  if (!currentUser) { isAdmin = false; return; }
+  if (!currentUser) { isAdmin = false; isReseller = false; return; }
   const { data, error } = await sb.rpc('is_admin');
   if (error) { console.error(error); isAdmin = false; return; }
   isAdmin = data === true;
+  const rr = await sb.rpc('is_reseller');
+  isReseller = rr.data === true;
 }
 
 function applyRole(){
   document.body.classList.toggle('admin', isAdmin);
-  $('pRole').textContent = isAdmin ? 'Admin' : 'Pengunjung';
+  document.body.classList.toggle('reseller', isReseller && !isAdmin);
+  $('pRole').textContent = isAdmin ? 'Admin' : (isReseller ? 'Reseller' : (currentUser ? 'Pembeli' : 'Belum masuk'));
   if (!$('viewProfile').classList.contains('hidden')) renderProfile();
 }
 
@@ -600,7 +617,7 @@ $('chatListBody').addEventListener('click', e => {
 
 /* ---------- Admin: tambah produk ---------- */
 $('btnAdd').addEventListener('click', () => {
-  if (!isAdmin) return;
+  if (!isAdmin && !isReseller) return;
   ['aName','aGame','aPrice','aDesc'].forEach(i => $(i).value = '');
   $('aCat').value = 'Akun'; $('aFile').value = '';
   $('aPreview').classList.add('hidden');
@@ -763,6 +780,7 @@ async function renderProfile(){
   if ('Notification' in window && Notification.permission !== 'granted') h += `<button class="btn ghost" data-notif="1">Aktifkan notifikasi</button>`;
   if (isAdmin) {
     h += `<button class="btn" data-broadcast="1">Kirim info ke semua pengguna</button>`;
+    h += `<button class="btn ghost" data-reseller="1">Kelola reseller</button>`;
     await loadOrders();
     const pend = orders.filter(o => o.status === 'menunggu').length;
     const masuk = orders.filter(o => o.status !== 'belum_bayar');
@@ -782,6 +800,7 @@ $('profBody').addEventListener('click', async e => {
   if (e.target.closest('#btnOpenLogin')) return openLogin(false);
   if (e.target.closest('[data-notif]')) return askNotif(true);
   if (e.target.closest('[data-broadcast]')) return openModal('mBroadcast');
+  if (e.target.closest('[data-reseller]')) { openModal('mReseller'); return loadResellers(); }
   if (e.target.closest('[data-openchats]')) return isAdmin ? openChatList() : openChat(currentUser.id, 'Chat dengan Admin');
   if (e.target.closest('#btnLogout')) return logoutAdmin();
   const pay = e.target.closest('[data-pay]');
@@ -1001,6 +1020,36 @@ $('btnBroadcast').addEventListener('click', async () => {
   $('bcBody').value = '';
   closeModal('mBroadcast');
   toast('Terkirim ke ' + data + ' pengguna');
+});
+
+var isReseller = false;
+
+async function loadResellers(){
+  const box = $('rList');
+  box.innerHTML = '<div class="empty">Memuat...</div>';
+  const { data, error } = await sb.rpc('list_resellers');
+  if (error) { box.innerHTML = `<div class="empty">${esc(error.message)}</div>`; return; }
+  box.innerHTML = data.length
+    ? data.map(u => `<div class="order" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>${esc(u)}</span><button class="btn danger" style="width:auto;margin:0;padding:8px 12px" data-revoke="${esc(u)}">Cabut</button></div>`).join('')
+    : `<div class="empty">Belum ada reseller.</div>`;
+}
+
+$('btnAddRes').addEventListener('click', async () => {
+  const u = $('rUser').value.trim().toLowerCase();
+  if (!u) return toast('Isi username dulu');
+  const { error } = await sb.rpc('grant_reseller', { p_username: u });
+  if (error) return toast('Gagal: ' + error.message);
+  $('rUser').value = '';
+  toast(u + ' sekarang reseller');
+  loadResellers();
+});
+
+$('rList').addEventListener('click', async e => {
+  const b = e.target.closest('[data-revoke]'); if (!b) return;
+  const { error } = await sb.rpc('revoke_reseller', { p_username: b.dataset.revoke });
+  if (error) return toast('Gagal: ' + error.message);
+  toast('Status reseller dicabut');
+  loadResellers();
 });
 </script>
 </body>
