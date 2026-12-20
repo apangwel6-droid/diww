@@ -150,6 +150,35 @@ label{display:block;font-size:13px;color:var(--mut);margin-top:12px}
 .cr-input{background:#F0F2F5;padding:8px;gap:8px}
 .cr-input input{background:#fff;color:#111;border-radius:22px;padding:11px 16px;font-size:16px}
 .cr-input .btn{background:#00A884;color:#fff;border-radius:22px;padding:11px 18px;font-weight:600;margin:0;width:auto}
+
+/* ===== Tema hitam dan ungu neon ===== */
+#mChatList .sheet,#mChat .sheet{background:#000;color:#fff}
+.cl-top{background:#B026FF}
+.cl-search{background:#1a1a1a}
+.cl-search input{color:#fff}
+.cl-search input::placeholder{color:#888}
+.cl-search svg{stroke:#fff !important}
+#chatListBody{background:#000}
+.cl-empty{background:#000;color:#888}
+.cl-item{border-bottom:1px solid #1e1e1e;color:#fff}
+.cl-item:active{background:#111}
+.cl-avatar{background:#2a2a2a}
+.cl-name{color:#fff}
+.cl-prev{color:#9a9a9a}
+.cl-time{color:#8a8a8a}
+.cl-badge{background:#B026FF;color:#fff}
+.cr-head{background:#B026FF}
+.cr-avatar{background:#2a2a2a}
+.cr-body{background-color:#000;background-image:radial-gradient(rgba(176,38,255,.07) 1px,transparent 1px)}
+.bub{background:#1c1c1c;color:#fff;box-shadow:0 0 0 1px #262626}
+.bub.me{background:#B026FF;color:#fff;box-shadow:0 0 10px rgba(176,38,255,.45)}
+.bub.other{background:#1c1c1c;color:#fff}
+.bub small{color:#bfbfbf}
+.bub.me small{color:rgba(255,255,255,.8)}
+.cr-input{background:#0d0d0d}
+.cr-input input{background:#1c1c1c;color:#fff}
+.cr-input input::placeholder{color:#888}
+.cr-input .btn{background:#B026FF;color:#fff;box-shadow:0 0 10px rgba(176,38,255,.5)}
 </style>
 </head>
 <body>
@@ -303,6 +332,17 @@ label{display:block;font-size:13px;color:var(--mut);margin-top:12px}
       <input id="chatInput" placeholder="Tulis pesan">
       <button class="btn" id="btnSend">Kirim</button>
     </div>
+  </div>
+</div>
+
+<div class="modal" id="mBroadcast">
+  <div class="sheet">
+    <button class="close" data-close>&times;</button>
+    <h3>Info ke semua pengguna</h3>
+    <div class="msg">Pesan ini akan masuk ke chat setiap pengguna yang sudah terdaftar.</div>
+    <label>Isi pesan</label>
+    <textarea id="bcBody" placeholder="Contoh: Stok akun baru sudah tersedia"></textarea>
+    <button class="btn" id="btnBroadcast">Kirim ke semua</button>
   </div>
 </div>
 
@@ -722,6 +762,7 @@ async function renderProfile(){
   if (unreadTotal > 0) h += `<button class="btn" data-openchats="1">Ada ${unreadTotal} pesan baru. Buka chat</button>`;
   if ('Notification' in window && Notification.permission !== 'granted') h += `<button class="btn ghost" data-notif="1">Aktifkan notifikasi</button>`;
   if (isAdmin) {
+    h += `<button class="btn" data-broadcast="1">Kirim info ke semua pengguna</button>`;
     await loadOrders();
     const pend = orders.filter(o => o.status === 'menunggu').length;
     const masuk = orders.filter(o => o.status !== 'belum_bayar');
@@ -740,6 +781,7 @@ async function renderProfile(){
 $('profBody').addEventListener('click', async e => {
   if (e.target.closest('#btnOpenLogin')) return openLogin(false);
   if (e.target.closest('[data-notif]')) return askNotif(true);
+  if (e.target.closest('[data-broadcast]')) return openModal('mBroadcast');
   if (e.target.closest('[data-openchats]')) return isAdmin ? openChatList() : openChat(currentUser.id, 'Chat dengan Admin');
   if (e.target.closest('#btnLogout')) return logoutAdmin();
   const pay = e.target.closest('[data-pay]');
@@ -945,6 +987,20 @@ $('avFile').addEventListener('change', async () => {
   } finally {
     $('avFile').value = '';
   }
+});
+
+$('btnBroadcast').addEventListener('click', async () => {
+  if (!isAdmin) return toast('Hanya admin');
+  const body = $('bcBody').value.trim();
+  if (!body) return toast('Isi pesan dulu');
+  if (!confirm('Kirim pesan ini ke semua pengguna?')) return;
+  const btn = $('btnBroadcast'); btn.disabled = true;
+  const { data, error } = await sb.rpc('send_broadcast', { p_body: body });
+  btn.disabled = false;
+  if (error) return toast('Gagal kirim: ' + error.message);
+  $('bcBody').value = '';
+  closeModal('mBroadcast');
+  toast('Terkirim ke ' + data + ' pengguna');
 });
 </script>
 </body>
