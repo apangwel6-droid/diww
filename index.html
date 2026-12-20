@@ -148,11 +148,9 @@ label{display:block;font-size:13px;color:var(--mut);margin-top:12px}
     <ol class="steps">
       <li>Scan QRIS di atas lalu transfer sesuai harga.</li>
       <li>Simpan bukti transfer (screenshot).</li>
-      <li>Isi nama, upload bukti transfer, lalu kirim.</li>
+      <li>Upload bukti transfer, lalu kirim.</li>
       <li>Admin akan mengonfirmasi pembayaran Anda.</li>
     </ol>
-    <label>Nama Anda</label>
-    <input id="pyName" placeholder="Nama atau nama akun">
     <label>Bukti transfer</label>
     <input type="file" id="pyFile" accept="image/*">
     <img class="preview hidden" id="pyPreview" alt="">
@@ -196,16 +194,17 @@ label{display:block;font-size:13px;color:var(--mut);margin-top:12px}
   </div>
 </div>
 
-<!-- Login admin -->
+<!-- Login / daftar -->
 <div class="modal" id="mLogin">
   <div class="sheet">
     <button class="close" data-close>&times;</button>
-    <h3>Masuk Admin</h3>
-    <label>Email</label>
-    <input id="lEmail" type="email" autocomplete="username">
+    <h3 id="lTitle">Masuk</h3>
+    <label>Username</label>
+    <input id="lEmail" type="text" autocomplete="username" autocapitalize="none">
     <label>Password</label>
     <input id="lPass" type="password" autocomplete="current-password">
     <button class="btn" id="btnLogin">Masuk</button>
+    <button class="btn ghost" id="btnToggleReg">Belum punya akun? Daftar</button>
   </div>
 </div>
 
@@ -302,11 +301,16 @@ async function loadOrders(){
   orders = data;
 }
 
+let currentUser = null;
+
+function uname(){ return currentUser ? currentUser.email.split('@')[0] : ''; }
+
 async function checkAdmin(){
   const { data: { session } } = await sb.auth.getSession();
-  if (!session) { isAdmin = false; return; }
+  currentUser = session ? session.user : null;
+  if (!currentUser) { isAdmin = false; return; }
   const { data, error } = await sb.rpc('is_admin');
-  if (error) { console.error(error); toast('Cek admin gagal: ' + error.message); isAdmin = false; return; }
+  if (error) { console.error(error); isAdmin = false; return; }
   isAdmin = data === true;
 }
 
@@ -372,10 +376,10 @@ $('btnDelete').addEventListener('click', async () => {
 /* ---------- Beli & bukti transfer ---------- */
 $('btnBuy').addEventListener('click', () => {
   const p = products.find(x => x.id === currentId); if (!p) return;
+  if (!currentUser) { toast('Masuk dulu untuk membeli'); return openLogin(false); }
   closeModal('mDetail');
   $('pyProduct').textContent = p.name + ' • ' + p.game;
   $('pyPrice').textContent = rp(p.price);
-  $('pyName').value = localStorage.getItem('diww_name') || '';
   $('pyFile').value = '';
   $('pyPreview').classList.add('hidden');
   openModal('mPay');
@@ -389,9 +393,9 @@ $('pyFile').addEventListener('change', async () => {
 
 $('btnSendProof').addEventListener('click', async () => {
   const p = products.find(x => x.id === currentId); if (!p) return;
-  const name = $('pyName').value.trim();
+  if (!currentUser) return toast('Masuk dulu untuk membeli');
+  const name = uname();
   const f = $('pyFile').files[0];
-  if (!name) return toast('Isi nama Anda dulu');
   if (!f) return toast('Upload bukti transfer dulu');
   const btn = $('btnSendProof'); btn.disabled = true; btn.textContent = 'Mengirim...';
   try {
@@ -416,8 +420,9 @@ $('btnSendProof').addEventListener('click', async () => {
 });
 
 $('btnWallet').addEventListener('click', () => {
-  if (isAdmin) openChatList();
-  else openChat(getThreadId(), 'Chat dengan Admin');
+  if (isAdmin) return openChatList();
+  if (!currentUser) { toast('Masuk dulu untuk chat dengan admin'); return openLogin(false); }
+  openChat(currentUser.id, 'Chat dengan Admin');
 });
 
 async function openChatList(){
@@ -485,31 +490,51 @@ $('logo').addEventListener('click', () => {
   if (logoTaps >= 5) {
     logoTaps = 0;
     if (isAdmin) return toast('Anda sudah masuk sebagai admin');
-    $('lPass').value = ''; openModal('mLogin');
+    openLogin(false);
   }
 });
 let logoTaps = 0, logoTimer = null;
 
+let regMode = false;
+function setLoginMode(reg){
+  regMode = reg;
+  $('lTitle').textContent = reg ? 'Daftar Akun' : 'Masuk';
+  $('btnLogin').textContent = reg ? 'Daftar' : 'Masuk';
+  $('btnToggleReg').textContent = reg ? 'Sudah punya akun? Masuk' : 'Belum punya akun? Daftar';
+}
+function openLogin(reg){ setLoginMode(reg); $('lPass').value = ''; openModal('mLogin'); }
+$('btnToggleReg').addEventListener('click', () => setLoginMode(!regMode));
+
+function friendly(msg){
+  if (/already registered|already been registered/i.test(msg)) return 'Username sudah dipakai';
+  if (/Invalid login/i.test(msg)) return 'Username atau password salah';
+  if (/at least 6|Password should be/i.test(msg)) return 'Password minimal 6 karakter';
+  return msg;
+}
+
 $('btnLogin').addEventListener('click', async () => {
-  const email = $('lEmail').value.trim();
+  const username = $('lEmail').value.trim().toLowerCase();
   const password = $('lPass').value;
-  if (!email || !password) return toast('Isi email dan password');
+  if (!/^[a-z0-9_]{3,20}$/.test(username)) return toast('Username 3-20 karakter: huruf, angka, atau _');
+  if (!password) return toast('Isi password');
+  const email = username + '@diww.com';
   const btn = $('btnLogin'); btn.disabled = true;
-  const { error } = await sb.auth.signInWithPassword({ email, password });
+  const res = regMode
+    ? await sb.auth.signUp({ email, password })
+    : await sb.auth.signInWithPassword({ email, password });
   btn.disabled = false;
-  if (error) return toast('Login gagal: ' + error.message);
+  if (res.error) return toast(friendly(res.error.message));
+  if (regMode && !res.data.session) return toast('Akun dibuat. Matikan "Confirm email" di Supabase, lalu masuk.');
   await checkAdmin();
-  if (!isAdmin) {
-    await sb.auth.signOut();
-    return toast('Akun ini bukan admin');
-  }
+  applyRole();
   closeModal('mLogin');
-  applyRole(); toast('Masuk sebagai admin');
+  toast(isAdmin ? 'Masuk sebagai admin' : 'Berhasil masuk');
 });
 
 async function logoutAdmin(){
   await sb.auth.signOut();
-  isAdmin = false; applyRole(); toast('Keluar dari admin');
+  isAdmin = false; currentUser = null;
+  applyRole(); toast('Anda sudah keluar');
 }
 
 /* ---------- Profil ---------- */
@@ -527,7 +552,7 @@ function orderCard(o){
         <span class="badge ${ok ? 'b-ok' : 'b-wait'}">${ok ? 'Dikonfirmasi' : 'Menunggu'}</span>
       </div>
       ${o.proof ? `<img class="proof" src="${o.proof}" alt="Bukti transfer">` : ''}
-      ${ok ? '' : `<button class="btn" data-confirm="${o.id}">Konfirmasi Pembayaran</button>`}
+      <button class="btn" data-confirm="${o.id}">Konfirmasi Pembayaran</button>
     </div>`;
 }
 
@@ -549,46 +574,44 @@ function visitorOrderCard(o){
 }
 
 async function renderProfile(){
-  $('pAv').textContent = isAdmin ? 'A' : 'P';
-  $('pNm').textContent = isAdmin ? 'Admin DIWW' : (localStorage.getItem('diww_name') || 'Pengunjung');
-  $('pRole').textContent = isAdmin ? 'Admin' : 'Pengunjung';
+  const name = uname();
+  $('pAv').textContent = isAdmin ? 'A' : (name ? name.charAt(0).toUpperCase() : 'T');
+  $('pNm').textContent = isAdmin ? 'Admin DIWW' : (name || 'Tamu');
+  $('pRole').textContent = isAdmin ? 'Admin' : (name ? 'Pembeli' : 'Belum masuk');
 
-  let h = `<button class="row-btn" id="rowName"><span style="flex:1">Ubah nama</span></button>`;
+  if (!currentUser) {
+    $('profBody').innerHTML = `<div class="empty">Masuk atau daftar untuk membeli produk dan chat dengan admin.</div>
+      <button class="btn" id="btnOpenLogin">Masuk / Daftar</button>`;
+    return;
+  }
 
+  let h = '';
   if (isAdmin) {
     await loadOrders();
     const pend = orders.filter(o => o.status !== 'dikonfirmasi').length;
     h += `<div class="sec-title">Pesanan masuk (${pend} menunggu)</div>`;
     h += orders.length ? orders.map(orderCard).join('') : `<div class="empty">Belum ada pesanan.</div>`;
-    h += `<button class="btn ghost" id="btnLogout">Keluar dari admin</button>`;
   } else {
-    const ids = JSON.parse(localStorage.getItem('diww_mine') || '[]');
+    const { data, error } = await sb.from('orders').select('id,product_name,game,price,status,created_at').order('created_at', { ascending: false });
     h += `<div class="sec-title">Pesanan saya</div>`;
-    if (!ids.length) {
-      h += `<div class="empty">Belum ada pesanan.</div>`;
-    } else {
-      const { data, error } = await sb.rpc('my_orders', { p_ids: ids });
-      if (error) h += `<div class="empty">Gagal memuat pesanan: ${esc(error.message)}</div>`;
-      else h += data.length ? data.map(visitorOrderCard).join('') : `<div class="empty">Belum ada pesanan.</div>`;
-    }
+    if (error) h += `<div class="empty">Gagal memuat pesanan: ${esc(error.message)}</div>`;
+    else h += data.length ? data.map(visitorOrderCard).join('') : `<div class="empty">Belum ada pesanan.</div>`;
   }
+  h += `<button class="btn ghost" id="btnLogout">Keluar</button>`;
   $('profBody').innerHTML = h;
 }
 
 $('profBody').addEventListener('click', async e => {
+  if (e.target.closest('#btnOpenLogin')) return openLogin(false);
+  if (e.target.closest('#btnLogout')) return logoutAdmin();
   const c = e.target.closest('[data-confirm]');
   if (c) {
+    if (!confirm('Konfirmasi pembayaran ini? Pesanan akan dihapus dari daftar.')) return;
     c.disabled = true;
-    const { error } = await sb.from('orders').update({ status: 'dikonfirmasi' }).eq('id', c.dataset.confirm);
+    const { error } = await sb.from('orders').delete().eq('id', c.dataset.confirm);
     if (error) { c.disabled = false; return toast('Gagal konfirmasi: ' + error.message); }
-    toast('Pembayaran dikonfirmasi');
+    toast('Pembayaran dikonfirmasi dan pesanan dihapus');
     renderProfile();
-    return;
-  }
-  if (e.target.closest('#btnLogout')) return logoutAdmin();
-  if (e.target.closest('#rowName')) {
-    const n = prompt('Nama Anda:', localStorage.getItem('diww_name') || '');
-    if (n && n.trim()) { localStorage.setItem('diww_name', n.trim()); renderProfile(); }
   }
 });
 
@@ -635,7 +658,7 @@ $('btnSend').addEventListener('click', async () => {
   const btn = $('btnSend'); btn.disabled = true;
   const { error } = await sb.rpc('send_message', {
     p_thread: chatThread, p_sender: sender, p_body: body,
-    p_name: localStorage.getItem('diww_name') || ''
+    p_name: uname()
   });
   btn.disabled = false;
   if (error) return toast('Gagal mengirim: ' + error.message);
