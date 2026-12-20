@@ -362,6 +362,7 @@ function openDetail(id){
   $('dPrice').textContent = rp(p.price);
   $('dDesc').textContent = p.description || '';
   $('btnDelete').classList.toggle('hidden', !isAdmin);
+  $('btnBuy').textContent = currentUser ? 'Beli' : 'Masuk untuk membeli';
   openModal('mDetail');
 }
 
