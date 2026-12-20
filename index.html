@@ -85,6 +85,38 @@ label{display:block;font-size:13px;color:var(--mut);margin-top:12px}
 .detail{background:#0d0c26;border:1px solid #2d2870;border-radius:10px;padding:10px 12px;margin-top:10px;font-size:13px;line-height:1.6}
 #btnWallet{position:relative}
 .dot{position:absolute;top:-6px;right:-6px;min-width:18px;height:18px;border-radius:9px;background:#ef4444;color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 5px;box-sizing:border-box}
+#mChatList,#mChat{align-items:stretch;justify-content:stretch}
+#mChatList .sheet,#mChat .sheet{max-width:none;width:100%;height:100%;max-height:none;border:0;border-radius:0;padding:0;background:#000;display:flex;flex-direction:column;color:#fff}
+#mChatList .close,#mChat .close{display:none}
+.cl-top{display:flex;align-items:center;gap:6px;padding:10px 12px 0 4px}
+.cr-back{background:none;border:0;color:#fff;font-size:28px;line-height:1;padding:6px 10px;cursor:pointer}
+.cl-search{flex:1;display:flex;align-items:center;gap:10px;background:#fff;padding:12px 14px;border-radius:4px}
+.cl-search svg{width:22px;height:22px;fill:none;stroke-width:2.2;stroke-linecap:round;flex-shrink:0}
+.cl-search input{margin:0;border:0;background:transparent;color:#000;padding:0;font-size:16px;outline:none;width:100%}
+#chatListBody{flex:1;overflow:auto;padding-top:10px}
+.cl-item{display:flex;align-items:center;width:100%;background:none;border:0;color:#fff;padding:10px 14px;cursor:pointer;text-align:left;font:inherit}
+.cl-avatar{width:72px;height:72px;border-radius:50%;background:#fff;flex-shrink:0;position:relative;z-index:1}
+.cl-card{flex:1;margin-left:-36px;padding-top:12px;min-width:0}
+.cl-name{margin-left:50px;font-size:17px;color:#fff;line-height:1.2;margin-bottom:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cl-bar{height:50px;background:#3ae3fa;border-radius:0 4px 4px 0;display:flex;align-items:center;justify-content:space-between;padding:0 14px 0 50px;color:#000;font-size:12px}
+.cl-badge{background:#ef4444;color:#fff;border-radius:10px;padding:2px 8px;font-weight:700;font-size:12px}
+.cl-empty{color:#aaa;text-align:center;padding:40px 16px;font-size:14px}
+.cr-head{display:flex;align-items:center;gap:10px;padding:10px 12px 10px 4px;background:#000}
+.cr-avatar{width:52px;height:52px;border-radius:50%;background:#fff;flex-shrink:0}
+.cr-name{flex:1;background:#fff;color:#000;padding:12px 16px 12px 34px;margin-left:-22px;border-radius:0 6px 6px 0;font-size:17px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.cr-body{flex:1;overflow:auto;padding:18px 14px;display:flex;flex-direction:column;gap:20px}
+.bub{max-width:72%;padding:10px 14px;border-radius:14px;background:#22dd22;color:#000;font-size:15px;line-height:1.4;position:relative;white-space:pre-wrap;word-break:break-word}
+.bub.me{align-self:flex-end;margin-right:10px}
+.bub.other{align-self:flex-start;margin-left:10px}
+.bub.me::after{content:'';position:absolute;right:-10px;top:12px;border:8px solid transparent;border-left:12px solid #22dd22;border-right:0}
+.bub.other::before{content:'';position:absolute;left:-10px;top:12px;border:8px solid transparent;border-right:12px solid #22dd22;border-left:0}
+.bub small{display:block;font-size:10px;color:#000;opacity:.6;margin-top:4px;text-align:right}
+.cr-input{display:flex;gap:8px;padding:10px 12px;background:#000;align-items:center}
+.cr-input input{margin:0;flex:1;background:#fff;color:#000;border:0;border-radius:6px;padding:14px 16px;font-size:16px}
+.cr-input .btn{width:auto;margin:0;padding:13px 18px;border-radius:6px;background:#22dd22;color:#000}
+#mChat .empty,#mChatList .empty{color:#aaa}
+.avatar{overflow:hidden;cursor:pointer}
+.avatar img,.cl-avatar img,.cr-avatar img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
 </style>
 </head>
 <body>
@@ -111,6 +143,7 @@ label{display:block;font-size:13px;color:var(--mut);margin-top:12px}
   <section id="viewProfile" class="hidden">
     <div class="prof">
       <div class="avatar" id="pAv">P</div>
+    <input type="file" id="avFile" accept="image/*" class="hidden">
       <div>
         <div style="font-weight:700;font-size:17px" id="pNm">Pengunjung</div>
         <div style="font-size:13px;color:var(--mut)" id="pRole">Pengunjung</div>
@@ -214,21 +247,28 @@ label{display:block;font-size:13px;color:var(--mut);margin-top:12px}
 
 <div class="modal" id="mChatList">
   <div class="sheet">
-    <button class="close" data-close>&times;</button>
-    <h3>Chat Admin</h3>
-    <div class="msg" style="margin-bottom:6px">Pilih pesanan untuk chat.</div>
+    <div class="cl-top">
+      <button class="cr-back" data-close>&#8592;</button>
+      <div class="cl-search">
+        <svg viewBox="0 0 24 24" style="stroke:#000"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+        <input id="clSearch" placeholder="Cari nama">
+      </div>
+    </div>
     <div id="chatListBody"></div>
   </div>
 </div>
 
 <div class="modal" id="mChat">
-  <div class="sheet" style="display:flex;flex-direction:column;height:80vh">
-    <button class="close" data-close>&times;</button>
-    <h3 id="chatTitle"></h3>
-    <div id="chatBody" style="flex:1;overflow:auto;padding:10px 0;display:flex;flex-direction:column;gap:8px"></div>
-    <div style="display:flex;gap:8px">
-      <input id="chatInput" placeholder="Tulis pesan" style="margin-top:0">
-      <button class="btn" id="btnSend" style="width:auto;margin-top:0;padding:12px 16px">Kirim</button>
+  <div class="sheet">
+    <div class="cr-head">
+      <button class="cr-back" data-close>&#8592;</button>
+      <div class="cr-avatar" id="chatAvatar"></div>
+      <div class="cr-name" id="chatTitle"></div>
+    </div>
+    <div id="chatBody" class="cr-body"></div>
+    <div class="cr-input">
+      <input id="chatInput" placeholder="Tulis pesan">
+      <button class="btn" id="btnSend">Kirim</button>
     </div>
   </div>
 </div>
@@ -440,20 +480,36 @@ $('btnWallet').addEventListener('click', () => {
 
 async function openChatList(){
   const box = $('chatListBody');
-  box.innerHTML = '<div class="empty">Memuat...</div>';
+  box.innerHTML = '<div class="cl-empty">Memuat...</div>';
+  $('clSearch').value = '';
   openModal('mChatList');
   const [{ data, error }, unread] = await Promise.all([
     sb.from('threads').select('id,name,updated_at').order('updated_at', { ascending: false }),
     fetchUnread()
   ]);
-  if (error) { box.innerHTML = `<div class="empty">Gagal memuat: ${esc(error.message)}</div>`; return; }
+  if (error) { box.innerHTML = `<div class="cl-empty">Gagal memuat: ${esc(error.message)}</div>`; return; }
+  if (data.length) await getAvatars(data.map(t => t.id));
   box.innerHTML = data.length
     ? data.map(t => {
         const u = unread[t.id];
-        return `<button class="row-btn" data-chat="${t.id}" data-title="${esc(t.name)}"><span style="flex:1"><div class="oname">${esc(t.name)}</div><div class="omut">${new Date(t.updated_at).toLocaleString('id-ID')}</div></span>${u ? `<span class="badge b-wait">${u.count} baru</span>` : ''}</button>`;
+        const waktu = new Date(t.updated_at).toLocaleString('id-ID', { day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit' });
+        return `<button class="cl-item" data-chat="${t.id}" data-title="${esc(t.name)}">
+          ${avatarHtml(avatarCache[t.id], 'cl-avatar')}
+          <div class="cl-card">
+            <div class="cl-name">${esc(t.name)}</div>
+            <div class="cl-bar"><span>${waktu}</span>${u ? `<span class="cl-badge">${u.count}</span>` : ''}</div>
+          </div>
+        </button>`;
       }).join('')
-    : `<div class="empty">Belum ada chat dari pengunjung.</div>`;
+    : `<div class="cl-empty">Belum ada chat dari pengunjung.</div>`;
 }
+
+$('clSearch').addEventListener('input', e => {
+  const q = e.target.value.trim().toLowerCase();
+  document.querySelectorAll('#chatListBody .cl-item').forEach(el => {
+    el.style.display = el.dataset.title.toLowerCase().includes(q) ? '' : 'none';
+  });
+});
 
 $('chatListBody').addEventListener('click', e => {
   const b = e.target.closest('[data-chat]'); if (!b) return;
@@ -611,7 +667,7 @@ function visitorOrderCard(o){
 
 async function renderProfile(){
   const name = uname();
-  $('pAv').textContent = isAdmin ? 'A' : (name ? name.charAt(0).toUpperCase() : 'T');
+  setPav();
   $('pNm').textContent = isAdmin ? 'Admin DIWW' : (name || 'Tamu');
   $('pRole').textContent = isAdmin ? 'Admin' : (name ? 'Pembeli' : 'Belum masuk');
 
@@ -681,6 +737,7 @@ function openChat(threadId, title){
   $('chatBody').innerHTML = '<div class="empty">Memuat pesan...</div>';
   $('chatInput').value = '';
   openModal('mChat');
+  setChatAvatar();
   loadChat(true);
   clearInterval(chatTimer);
   chatTimer = setInterval(() => loadChat(false), 4000);
@@ -800,6 +857,54 @@ async function pollNotif(){
 
 setInterval(pollNotif, 8000);
 setTimeout(pollNotif, 1500);
+
+var avatarCache = {};
+function avatarHtml(url, cls){ return `<div class="${cls}">${url ? `<img src="${esc(url)}" alt="">` : ''}</div>`; }
+
+async function getAvatars(ids){
+  const need = [...new Set(ids)].filter(id => !(id in avatarCache));
+  if (!need.length) return;
+  need.forEach(id => { avatarCache[id] = null; });
+  const { data } = await sb.from('profiles').select('user_id,avatar').in('user_id', need);
+  (data || []).forEach(r => { avatarCache[r.user_id] = r.avatar; });
+}
+
+async function setChatAvatar(){
+  let url = null;
+  if (isAdmin) { await getAvatars([chatThread]); url = avatarCache[chatThread]; }
+  else { const { data } = await sb.rpc('get_admin_avatar'); url = data || null; }
+  const el = $('chatAvatar');
+  if (el) el.innerHTML = url ? `<img src="${esc(url)}" alt="">` : '';
+}
+
+async function setPav(){
+  const el = $('pAv'); const name = uname();
+  let url = null;
+  if (currentUser) { await getAvatars([currentUser.id]); url = avatarCache[currentUser.id]; }
+  el.innerHTML = url ? `<img src="${esc(url)}" alt="">` : esc(isAdmin ? 'A' : (name ? name.charAt(0).toUpperCase() : 'T'));
+}
+
+$('pAv').addEventListener('click', () => {
+  if (!currentUser) return openLogin(false);
+  $('avFile').click();
+});
+
+$('avFile').addEventListener('change', async () => {
+  const f = $('avFile').files[0];
+  if (!f || !currentUser) return;
+  try {
+    const avatar = await compress(f, 256);
+    const { error } = await sb.from('profiles').upsert({ user_id: currentUser.id, avatar });
+    if (error) throw error;
+    avatarCache[currentUser.id] = avatar;
+    toast('Foto profil disimpan');
+    renderProfile();
+  } catch (err) {
+    toast('Gagal menyimpan foto: ' + (err.message || err));
+  } finally {
+    $('avFile').value = '';
+  }
+});
 </script>
 </body>
 </html>
