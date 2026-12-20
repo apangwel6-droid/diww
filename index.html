@@ -330,7 +330,7 @@ function renderGrid(){
   $('grid').innerHTML = list.length
     ? list.map(p => `
       <div class="card" data-id="${p.id}">
-        ${p.img ? `<img src="${p.img}" alt="">` : `<div class="noimg"></div>`}
+        ${p.img ? `<img src="${esc(p.img)}" alt="">` : `<div class="noimg"></div>`}
         <div class="b">
           <div class="name">${esc(p.name)}</div>
           <div class="game">${esc(p.game)}</div>
@@ -552,7 +552,7 @@ function orderCard(o){
         </div>
         <span class="badge ${ok ? 'b-ok' : 'b-wait'}">${ok ? 'Dikonfirmasi' : 'Menunggu'}</span>
       </div>
-      ${o.proof ? `<img class="proof" src="${o.proof}" alt="Bukti transfer">` : ''}
+      ${o.proof ? `<img class="proof" src="${esc(o.proof)}" alt="Bukti transfer">` : ''}
       <button class="btn" data-confirm="${o.id}">Konfirmasi Pembayaran</button>
     </div>`;
 }
