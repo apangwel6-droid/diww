@@ -83,6 +83,8 @@ label{display:block;font-size:13px;color:var(--mut);margin-top:12px}
 .bub.other{align-self:flex-start;background:#1c1a44}
 .bub small{display:block;font-size:10px;opacity:.7;margin-top:4px}
 .detail{background:#0d0c26;border:1px solid #2d2870;border-radius:10px;padding:10px 12px;margin-top:10px;font-size:13px;line-height:1.6}
+#btnWallet{position:relative}
+.dot{position:absolute;top:-6px;right:-6px;min-width:18px;height:18px;border-radius:9px;background:#ef4444;color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 5px;box-sizing:border-box}
 </style>
 </head>
 <body>
@@ -90,7 +92,7 @@ label{display:block;font-size:13px;color:var(--mut);margin-top:12px}
 <header class="top">
   <button class="iconbtn" id="btnMenu" aria-label="Profil"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
   <div class="logo" id="logo">DIWW<span>MARKET</span></div>
-  <button class="iconbtn" id="btnWallet" aria-label="Chat Admin"><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg></button>
+  <button class="iconbtn" id="btnWallet" aria-label="Chat Admin"><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg><span id="chatDot" class="dot hidden"></span></button>
 </header>
 
 <main class="wrap">
@@ -430,6 +432,7 @@ $('btnSendProof').addEventListener('click', async () => {
 });
 
 $('btnWallet').addEventListener('click', () => {
+  askNotif();
   if (isAdmin) return openChatList();
   if (!currentUser) { toast('Masuk dulu untuk chat dengan admin'); return openLogin(false); }
   openChat(currentUser.id, 'Chat dengan Admin');
@@ -439,10 +442,16 @@ async function openChatList(){
   const box = $('chatListBody');
   box.innerHTML = '<div class="empty">Memuat...</div>';
   openModal('mChatList');
-  const { data, error } = await sb.from('threads').select('id,name,updated_at').order('updated_at', { ascending: false });
+  const [{ data, error }, unread] = await Promise.all([
+    sb.from('threads').select('id,name,updated_at').order('updated_at', { ascending: false }),
+    fetchUnread()
+  ]);
   if (error) { box.innerHTML = `<div class="empty">Gagal memuat: ${esc(error.message)}</div>`; return; }
   box.innerHTML = data.length
-    ? data.map(t => `<button class="row-btn" data-chat="${t.id}" data-title="${esc(t.name)}"><span style="flex:1"><div class="oname">${esc(t.name)}</div><div class="omut">${new Date(t.updated_at).toLocaleString('id-ID')}</div></span></button>`).join('')
+    ? data.map(t => {
+        const u = unread[t.id];
+        return `<button class="row-btn" data-chat="${t.id}" data-title="${esc(t.name)}"><span style="flex:1"><div class="oname">${esc(t.name)}</div><div class="omut">${new Date(t.updated_at).toLocaleString('id-ID')}</div></span>${u ? `<span class="badge b-wait">${u.count} baru</span>` : ''}</button>`;
+      }).join('')
     : `<div class="empty">Belum ada chat dari pengunjung.</div>`;
 }
 
@@ -538,6 +547,7 @@ $('btnLogin').addEventListener('click', async () => {
   await checkAdmin();
   applyRole();
   closeModal('mLogin');
+  askNotif(); notifInit = false;
   toast(isAdmin ? 'Masuk sebagai admin' : 'Berhasil masuk');
 });
 
@@ -612,6 +622,8 @@ async function renderProfile(){
   }
 
   let h = '';
+  if (unreadTotal > 0) h += `<button class="btn" data-openchats="1">Ada ${unreadTotal} pesan baru. Buka chat</button>`;
+  if ('Notification' in window && Notification.permission !== 'granted') h += `<button class="btn ghost" data-notif="1">Aktifkan notifikasi</button>`;
   if (isAdmin) {
     await loadOrders();
     const pend = orders.filter(o => o.status === 'menunggu').length;
@@ -630,6 +642,8 @@ async function renderProfile(){
 
 $('profBody').addEventListener('click', async e => {
   if (e.target.closest('#btnOpenLogin')) return openLogin(false);
+  if (e.target.closest('[data-notif]')) return askNotif(true);
+  if (e.target.closest('[data-openchats]')) return isAdmin ? openChatList() : openChat(currentUser.id, 'Chat dengan Admin');
   if (e.target.closest('#btnLogout')) return logoutAdmin();
   const pay = e.target.closest('[data-pay]');
   if (pay) return openPay({ id: pay.dataset.pay, total: Number(pay.dataset.total), kode: Number(pay.dataset.kode), name: pay.dataset.name, game: pay.dataset.game });
@@ -686,6 +700,7 @@ async function loadChat(first){
       }).join('')
     : `<div class="empty">Belum ada pesan. Silakan tanya apa saja ke admin.</div>`;
   if (first || nearBottom) box.scrollTop = box.scrollHeight;
+  if (data.length) { setReadMark(chatThread, data[data.length - 1].created_at); pollNotif(); }
 }
 
 $('btnSend').addEventListener('click', async () => {
@@ -715,6 +730,76 @@ $('btnMenu').addEventListener('click', () => showView('profile'));
   await loadProducts();
   sb.auth.onAuthStateChange(async () => { await checkAdmin(); applyRole(); });
 })();
+
+var notifInit = false, lastUnread = 0, unreadMap = {}, unreadTotal = 0;
+
+function readMark(t){ return Date.parse(localStorage.getItem('diww_read_' + t) || '1970-01-01T00:00:00Z'); }
+function setReadMark(t, iso){ localStorage.setItem('diww_read_' + t, iso); }
+
+function setBadge(n){
+  unreadTotal = n;
+  const d = $('chatDot'); if (!d) return;
+  d.textContent = n > 9 ? '9+' : String(n);
+  d.classList.toggle('hidden', n === 0);
+}
+
+function askNotif(force){
+  if (!('Notification' in window)) return;
+  if (Notification.permission === 'default' || (force && Notification.permission !== 'granted')) {
+    Notification.requestPermission().then(() => { if (!$('viewProfile').classList.contains('hidden')) renderProfile(); });
+  }
+}
+
+async function fetchUnread(){
+  const map = {};
+  if (!currentUser) return map;
+  if (isAdmin) {
+    const { data, error } = await sb.from('messages').select('thread_id,created_at,body').eq('sender', 'visitor').order('created_at', { ascending: false }).limit(500);
+    if (error || !data) return map;
+    data.forEach(m => {
+      if (Date.parse(m.created_at) > readMark(m.thread_id)) {
+        const e = map[m.thread_id] = map[m.thread_id] || { count: 0, body: m.body, at: m.created_at };
+        e.count++;
+      }
+    });
+  } else {
+    const { data, error } = await sb.rpc('get_messages', { p_thread: currentUser.id });
+    if (error || !data) return map;
+    data.forEach(m => {
+      if (m.sender === 'admin' && Date.parse(m.created_at) > readMark(currentUser.id)) {
+        const e = map[currentUser.id] = map[currentUser.id] || { count: 0, body: m.body, at: m.created_at };
+        e.count++; e.body = m.body; e.at = m.created_at;
+      }
+    });
+  }
+  return map;
+}
+
+function notify(title, body){
+  const text = (body || '').slice(0, 120);
+  const chatOpen = $('mChat').classList.contains('on');
+  if ('Notification' in window && Notification.permission === 'granted' && (document.hidden || !chatOpen)) {
+    try { new Notification(title, { body: text, tag: 'diww-chat' }); } catch (e) {}
+  }
+  if (!chatOpen) toast(title + ': ' + text);
+}
+
+async function pollNotif(){
+  if (!currentUser) { setBadge(0); return; }
+  const map = await fetchUnread();
+  unreadMap = map;
+  const total = Object.values(map).reduce((a, x) => a + x.count, 0);
+  setBadge(total);
+  if (!notifInit) { notifInit = true; lastUnread = total; return; }
+  if (total > lastUnread) {
+    const latest = Object.values(map).sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0];
+    notify(isAdmin ? 'Pesan baru dari pembeli' : 'Pesan baru dari admin', latest ? latest.body : '');
+  }
+  lastUnread = total;
+}
+
+setInterval(pollNotif, 8000);
+setTimeout(pollNotif, 1500);
 </script>
 </body>
 </html>
