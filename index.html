@@ -851,8 +851,10 @@ $('btnSendProof').addEventListener('click', async () => {
   if (!f) return toast('Upload bukti transfer dulu');
   const btn = $('btnSendProof'); btn.disabled = true; btn.textContent = 'Mengirim...';
   try {
-    const proof = await compress(f, 800);
-    const { error } = await sb.rpc('submit_proof', { p_order: payOrderId, p_proof: proof });
+    const { data: { session } } = await sb.auth.getSession();
+    const path = session.user.id + '/' + payOrderId + '-' + Date.now() + '.jpg';
+    await uploadFile('bukti', path, dataUrlToBlob(await compress(f, 800)));
+    const { error } = await sb.rpc('submit_proof', { p_order: payOrderId, p_proof: path });
     if (error) throw error;
     closeModal('mPay'); payOrderId = null;
     toast('Bukti terkirim. Admin akan mengonfirmasi pembayaran Anda.');
@@ -944,7 +946,12 @@ $('btnSaveProduct').addEventListener('click', async () => {
   if (!price || price <= 0) return toast('Harga wajib diisi');
   const btn = $('btnSaveProduct'); btn.disabled = true; btn.textContent = 'Menyimpan...';
   try {
-    const img = f ? await compress(f, 700) : '';
+    let img = '';
+    if (f) {
+      const path = Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.jpg';
+      await uploadFile('produk', path, dataUrlToBlob(await compress(f, 700)));
+      img = sb.storage.from('produk').getPublicUrl(path).data.publicUrl;
+    }
     const { error } = await sb.from('products').insert({
       name, game, cat: $('aCat').value, price, description: desc, img
     });
@@ -1037,7 +1044,7 @@ function orderCard(o){
         <div><b>Total transfer:</b> ${rp(total)}</div>
         ${desc ? `<div style="color:var(--mut);margin-top:6px;white-space:pre-wrap">${esc(desc)}</div>` : ''}
       </div>
-      ${o.proof ? `<img class="proof" src="${esc(o.proof)}" alt="Bukti transfer">` : ''}
+      ${o.proof ? `<img class="proof" src="${esc(o.proofUrl || o.proof)}" alt="Bukti transfer">` : ''}
       ${ok ? '' : `<button class="btn" data-confirm="${o.id}">Konfirmasi Pembayaran</button>`}
     </div>`;
 }
@@ -1425,6 +1432,7 @@ async function openKonf(){
   box.innerHTML = '<div class="empty">Memuat...</div>';
   openModal('mKonfirmasi');
   await loadOrders();
+  await resolveProofs(orders);
   const list = orders.filter(o => o.status === 'menunggu');
   box.innerHTML = list.length ? list.map(orderCard).join('') : '<div class="empty">Belum ada pembayaran yang perlu dikonfirmasi.</div>';
 }
@@ -1721,6 +1729,27 @@ $('catPick').addEventListener('click', e => {
   const b = e.target.closest('.cp'); if (!b) return;
   setCatPick(b.dataset.v);
 });
+
+/* ---- Storage ---- */
+function dataUrlToBlob(du){
+  const [head, b64] = du.split(',');
+  const mime = head.match(/:(.*?);/)[1];
+  const bin = atob(b64);
+  const arr = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  return new Blob([arr], { type: mime });
+}
+async function uploadFile(bucket, path, blob){
+  const { error } = await sb.storage.from(bucket).upload(path, blob, { contentType: blob.type || 'image/jpeg', upsert: false });
+  if (error) throw error;
+}
+async function resolveProofs(list){
+  for (const o of list) {
+    if (!o.proof || /^(data:|https?:)/.test(o.proof)) { if (o.proof) o.proofUrl = o.proof; continue; }
+    const { data } = await sb.storage.from('bukti').createSignedUrl(o.proof, 3600);
+    if (data) o.proofUrl = data.signedUrl;
+  }
+}
 </script>
 </body>
 </html>
