@@ -247,6 +247,9 @@ nav::before{content:'';position:absolute;inset:0;border-radius:22px;background:r
 .cbtns{display:flex;gap:10px;margin-top:18px;justify-content:flex-end}
 .cbtn{flex:1;padding:11px 14px;border-radius:12px;border:0;background:linear-gradient(90deg,#8b2cff,#B026FF);color:#fff;font-weight:600;cursor:pointer;margin:0;width:auto}
 .cbtn.ghost{background:rgba(255,255,255,.06);border:1px solid #3a3380;color:#ddd}
+
+#mLog{align-items:stretch;justify-content:stretch}
+#mLog,#mLog *{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif!important}
 </style>
 </head>
 <body>
@@ -490,6 +493,17 @@ nav::before{content:'';position:absolute;inset:0;border-radius:22px;background:r
   </div>
 </div>
 
+<div class="modal" id="mLog">
+  <div class="sheet fs">
+    <div class="fs-head">
+      <button class="cr-back" data-close>&#8592;</button>
+      <h3>Log error</h3>
+      <button class="cbtn ghost" id="btnClearLog" style="margin-left:auto;width:auto;padding:8px 12px">Bersihkan</button>
+    </div>
+    <div id="logList" class="fs-body"></div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -509,6 +523,7 @@ let cat = 'all';
 let currentId = null;
 
 function toast(text){
+  if (/^Gagal/.test(String(text))) logError(text);
   const t = $('toast'); t.textContent = text; t.style.display = 'block';
   clearTimeout(toast._t); toast._t = setTimeout(() => t.style.display = 'none', 3000);
 }
@@ -923,6 +938,7 @@ async function renderProfile(){
   h += menuRow('history', 'History');
   if (isAdmin) {
     h += menuRow('konfirmasi', 'Konfirmasi Pembayaran');
+    h += menuRow('log', 'Log error');
     h += menuRow('broadcast', 'Kirim info ke semua pengguna');
     h += menuRow('reseller', 'Kelola reseller');
   }
@@ -935,6 +951,7 @@ function openMenu(k){
   if (k === 'history') return openHistory();
   if (k === 'konfirmasi') return openKonf();
   if (k === 'broadcast') return openModal('mBroadcast');
+  if (k === 'log') return openLog();
   if (k === 'reseller') { openModal('mReseller'); return loadResellers(); }
 }
 
@@ -1334,6 +1351,50 @@ function askConfirm(title, text, okText){
     $('mConfirm').onclick = e => { if (e.target === $('mConfirm')) done(false); };
   });
 }
+
+/* ---- Catat error ---- */
+var lastErr = '', lastErrAt = 0;
+function logError(message, stack){
+  const m = String(message || '').slice(0, 1000);
+  const now = Date.now();
+  if (m === lastErr && now - lastErrAt < 10000) return;
+  lastErr = m; lastErrAt = now;
+  try {
+    sb.from('error_logs').insert({
+      page: (location.pathname || '/').slice(0, 200),
+      message: m,
+      stack: String(stack || '').slice(0, 4000)
+    }).then(() => {}, () => {});
+  } catch (e) {}
+}
+window.addEventListener('error', e => logError('JS: ' + e.message, e.error && e.error.stack));
+window.addEventListener('unhandledrejection', e => {
+  const r = e.reason;
+  logError('Promise: ' + (r && r.message ? r.message : String(r)), r && r.stack);
+});
+
+async function openLog(){
+  const box = $('logList');
+  box.innerHTML = '<div class="empty">Memuat...</div>';
+  openModal('mLog');
+  const { data, error } = await sb.from('error_logs').select('created_at,page,message,stack').order('created_at', { ascending: false }).limit(100);
+  if (error) { box.innerHTML = `<div class="empty">${esc(error.message)}</div>`; return; }
+  box.innerHTML = data.length
+    ? data.map(x => `<div class="order">
+        <div class="omut">${new Date(x.created_at).toLocaleString('id-ID')} • ${esc(x.page || '')}</div>
+        <div class="oname" style="font-size:14px;word-break:break-word">${esc(x.message)}</div>
+        ${x.stack ? `<details style="margin-top:6px"><summary class="omut">Detail</summary><pre style="white-space:pre-wrap;font-size:11px;color:#bbb;word-break:break-word">${esc(x.stack)}</pre></details>` : ''}
+      </div>`).join('')
+    : '<div class="empty">Tidak ada error tercatat.</div>';
+}
+
+$('btnClearLog').addEventListener('click', async () => {
+  if (!(await askConfirm('Bersihkan log', 'Semua catatan error akan dihapus.', 'Hapus'))) return;
+  const { error } = await sb.from('error_logs').delete().gte('created_at', '1970-01-01');
+  if (error) return toast('Gagal menghapus log: ' + error.message);
+  toast('Log dibersihkan');
+  openLog();
+});
 </script>
 </body>
 </html>
