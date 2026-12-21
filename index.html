@@ -375,6 +375,12 @@ input[type=file]::file-selector-button{background:linear-gradient(135deg,rgba(17
 
 /* ===== Font normal untuk Profil dan form Tambah Produk ===== */
 #viewProfile,#viewProfile *,#mAdd,#mAdd *{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif!important}
+
+/* ===== Syarat, realtime, dan font ===== */
+#mTerms{align-items:stretch;justify-content:stretch}
+#mTerms,#mTerms *{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif!important}
+.terms-body p{font-size:14px;line-height:1.6;color:#e6dcf7;margin-bottom:14px}
+.terms-body b{color:#fff}
 </style>
 </head>
 <body>
@@ -650,11 +656,27 @@ input[type=file]::file-selector-button{background:linear-gradient(135deg,rgba(17
   </div>
 </div>
 
+<div class="modal" id="mTerms">
+  <div class="sheet fs">
+    <div class="fs-head"><button class="cr-back" data-close>&#8592;</button><h3>Syarat &amp; Ketentuan</h3></div>
+    <div class="fs-body terms-body">
+      <p><b>1. Produk.</b> Produk digital (akun, item, dan joki) dijual sesuai deskripsi di halaman produk.</p>
+      <p><b>2. Pembayaran.</b> Transfer harus tepat sesuai total yang tampil, termasuk kode unik. Pesanan dianggap sah setelah admin mengonfirmasi pembayaran.</p>
+      <p><b>3. Pengiriman.</b> Setelah pembayaran dikonfirmasi, admin mengirimkan produk melalui chat. Pastikan chat tetap aktif sampai produk diterima.</p>
+      <p><b>4. Pengembalian dana.</b> Dana hanya dikembalikan jika produk tidak diberikan atau tidak sesuai deskripsi, dan permintaan diajukan melalui chat dalam [jumlah] hari setelah pembelian.</p>
+      <p><b>5. Tanggung jawab pembeli.</b> Setelah produk diterima, pembeli bertanggung jawab atas penggunaan dan keamanan akun yang dibeli, termasuk tidak membagikannya ke pihak lain.</p>
+      <p><b>6. Data pengguna.</b> Username dan bukti transfer hanya dipakai untuk proses transaksi dan tidak dibagikan ke pihak lain.</p>
+      <p><b>7. Pelanggaran.</b> Admin berhak menolak atau membatalkan pesanan, serta menutup akun yang melanggar ketentuan ini.</p>
+      <p><b>8. Persetujuan.</b> Dengan melakukan pembelian, pengguna dianggap menyetujui syarat dan ketentuan ini.</p>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
-<script src="https://cdn.jsdelivr.net/npm/gsap@3/dist/gsap.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/gsap@3/dist/ScrollTrigger.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/lenis@1/dist/lenis.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/lenis@1.1.13/dist/lenis.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 const SB_URL = 'https://afpdsjvnqbvkodimgbxn.supabase.co';
@@ -1198,7 +1220,7 @@ $('btnMenu').addEventListener('click', () => showView('profile'));
   await checkAdmin();
   applyRole();
   await loadProducts();
-  sb.auth.onAuthStateChange(async () => { await checkAdmin(); applyRole(); });
+  sb.auth.onAuthStateChange(async () => { await checkAdmin(); applyRole(); subscribeMessages(); });
 })();
 
 var notifInit = false, lastUnread = 0, unreadMap = {}, unreadTotal = 0;
@@ -1268,7 +1290,7 @@ async function pollNotif(){
   lastUnread = total;
 }
 
-setInterval(pollNotif, 15000);
+setInterval(pollNotif, 60000);
 setTimeout(pollNotif, 1500);
 
 var avatarCache = {};
@@ -1756,6 +1778,35 @@ async function resolveProofs(list){
     if (data) o.proofUrl = data.signedUrl;
   }
 }
+
+/* ---- Realtime pesan baru ---- */
+var msgChannel = null;
+function subscribeMessages(){
+  if (!currentUser) { if (msgChannel) { sb.removeChannel(msgChannel); msgChannel = null; } return; }
+  if (msgChannel) sb.removeChannel(msgChannel);
+  msgChannel = sb.channel('diww-msgs-' + currentUser.id)
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, () => {
+      pollNotif();
+      if ($('mChat').classList.contains('on')) loadChat(false);
+    })
+    .subscribe();
+}
+
+/* ---- Syarat & ketentuan di sidebar ---- */
+ICON.doc = '<svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>';
+var _radialBase = radialItemsFor;
+radialItemsFor = function(){
+  const l = _radialBase();
+  l.splice(l.length - 1, 0, { k: 'terms', label: 'Syarat & ketentuan', icon: ICON.doc });
+  return l;
+};
+var _openMenuBase = openMenu;
+openMenu = function(k){
+  if (k === 'terms') return openModal('mTerms');
+  return _openMenuBase(k);
+};
+
+subscribeMessages();
 </script>
 </body>
 </html>
