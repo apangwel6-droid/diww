@@ -231,6 +231,11 @@ html,body,button,input,textarea,select,h1,h2,h3{font-family:'MedievalSharp',seri
 .fs-body{flex:1;overflow:auto;padding:14px}
 
 #mChatList,#mChatList *,#mChat,#mChat *,#mInfo,#mInfo *,#mKelola,#mKelola *,#mHistory,#mHistory *,#mKonfirmasi,#mKonfirmasi *,#mBroadcast,#mBroadcast *,#mReseller,#mReseller *,.subm,.subm *{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif!important}
+/* ===== Navigasi tengah seperti contoh ===== */
+nav{background:none!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;overflow:visible!important}
+nav::before{content:'';position:absolute;inset:0;border-radius:22px;background:rgba(16,15,44,.8);border:1px solid rgba(176,38,255,.45);box-shadow:0 12px 30px rgba(176,38,255,.3);z-index:-1;-webkit-mask:radial-gradient(circle 42px at 50% 0,transparent 41px,#000 42px);mask:radial-gradient(circle 42px at 50% 0,transparent 41px,#000 42px);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.fab{width:66px;height:66px;margin-top:-38px;border:0;background:radial-gradient(circle at 35% 30%,#e0a6ff,#B026FF 55%,#6a0fb0);box-shadow:0 0 24px rgba(176,38,255,.85),0 10px 20px rgba(0,0,0,.45)}
+.fab svg{width:28px;height:28px}
 </style>
 </head>
 <body>
