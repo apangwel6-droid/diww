@@ -809,7 +809,12 @@ function openDetail(id){
 
 $('btnDelete').addEventListener('click', async () => {
   if (!(await askConfirm('Hapus produk', 'Produk ini akan dihapus dari daftar. Lanjutkan?', 'Hapus'))) return;
+  const prod = products.find(x => x.id === currentId);
   const { error } = await sb.from('products').delete().eq('id', currentId);
+  if (!error && prod && prod.img && prod.img.includes('/storage/v1/object/public/produk/')) {
+    const path = decodeURIComponent(prod.img.split('/storage/v1/object/public/produk/')[1]);
+    await sb.storage.from('produk').remove([path]);
+  }
   if (error) return toast('Gagal menghapus: ' + error.message);
   closeModal('mDetail'); toast('Produk dihapus');
   await loadProducts();
@@ -1441,7 +1446,7 @@ async function confirmOrder(c){
   if (!(await askConfirm('Konfirmasi pembayaran', 'Pesan otomatis akan dikirim ke pembeli, lalu pesanan dipindahkan ke riwayat.', 'Konfirmasi'))) return;
   const id = c.dataset.confirm;
   c.disabled = true;
-  const { data: row, error: readErr } = await sb.from('orders').select('user_id,product_name,game,price,total').eq('id', id).maybeSingle();
+  const { data: row, error: readErr } = await sb.from('orders').select('user_id,product_name,game,price,total,proof').eq('id', id).maybeSingle();
   if (readErr || !row) { c.disabled = false; return toast('Gagal membaca pesanan: ' + (readErr ? readErr.message : 'tidak ditemukan')); }
   if (!row.user_id) { c.disabled = false; return toast('Pesanan ini dibuat sebelum akun pembeli aktif, pesan otomatis tidak bisa dikirim.'); }
   const body = 'Halo kak, Dana nya sudah masuk nih, yuk lanjut transaksinya.\n\nProduk: ' + row.product_name + '\nGame: ' + (row.game || '-') + '\nTotal: ' + rp(row.total || row.price);
@@ -1449,6 +1454,7 @@ async function confirmOrder(c){
   if (chatErr) { c.disabled = false; return toast('Pesan otomatis gagal: ' + chatErr.message + '. Pesanan tidak dikonfirmasi.'); }
   const { error } = await sb.rpc('confirm_order', { p_order: id });
   if (error) { c.disabled = false; return toast('Pesan terkirim, tapi konfirmasi gagal: ' + error.message); }
+  if (row.proof && !/^(data:|https?:)/.test(row.proof)) await sb.storage.from('bukti').remove([row.proof]);
   toast('Pembayaran dikonfirmasi dan pesan terkirim');
   openKonf();
 }
