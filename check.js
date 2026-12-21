@@ -35,7 +35,7 @@ for (const r of js.matchAll(/getElementById\('([A-Za-z0-9_-]+)'\)/g)) used.add(r
 for (const r of js.matchAll(/(?:openModal|closeModal)\('([A-Za-z0-9_-]+)'\)/g)) used.add(r[1]);
 for (const id of used) {
   // elemen bisa juga dibuat di dalam template skrip, jadi cari di halaman dan di skrip
-  const found = html.includes('id="' + id + '"') || html.includes('id=\\"' + id + '\\"');
+  const found = html.includes('id="' + id + '"') || html.includes('id=\\"' + id + '\\"') || js.includes("id = '" + id + "'");
   check(found, 'elemen #' + id + ' tersedia');
 }
 
